@@ -1,7 +1,7 @@
 # Spike A preselection: CPU model candidates
 
 - **Date:** 2026-11-14
-- **Status:** Desk preselection only; Spike A is not complete
+- **Status:** Preselection and a one-host CPU profile (2026-12-05); Spike A is not complete
 - **Scope:** official model-card and public GGUF metadata review; no weights or runtimes
   downloaded
 
@@ -149,6 +149,56 @@ Re-run the same local tag with:
 ```bash
 OLLAMA_MODELS="$(pwd)/.neuron/spikes/ollama-store" OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ollama serve
 OLLAMA_HOST=127.0.0.1:11434 ollama run smollm2:135m
+```
+
+## Measured CPU profile, 2026-12-05
+
+[`lab/spikes/model_profile.py`](../../lab/spikes/model_profile.py) profiled three Ollama
+Library tags under the `llama-server` bundled with the local Ollama install (reported as
+`0.9.0-dev`, commit `6c01da627`; client 0.40.16), on one x86 macOS host (dual-core, 16 GiB), two threads, no GPU layers, one slot, `nice 10`. The host is shared, so
+timings include other load (1-minute load average 1.9 at start). All three tags ship the
+Apache-2.0 licence text in their metadata.
+
+| Tag | Quantization | Model blob SHA-256 (prefix) | Bytes |
+|---|---|---|---:|
+| `smollm2:135m` | F16 | `f535f83ec568` | 270,885,952 |
+| `smollm2:360m` | F16 | `7d23be4097d6` | 725,553,792 |
+| `qwen3:0.6b` (thinking disabled) | Q4_K_M | `7f4030143c1c` | 522,640,096 |
+
+Long-prompt figures are medians of three requests with the prompt cache disabled, 24 output
+tokens at most. RSS is the highest value sampled every 50 ms, not a guaranteed peak.
+
+| Model | Context | Prompt tokens | Sampled peak RSS | Prompt tokens/s | Output tokens/s | Request time |
+|---|---:|---:|---:|---:|---:|---:|
+| SmolLM2-135M | 2,048 | 1,717 | 418 MiB | 262 | 28.3 | 6.9 s |
+| SmolLM2-135M | 4,096 | 3,397 | 502 MiB | 210 | 19.7 | 16.8 s |
+| SmolLM2-360M | 2,048 | 1,717 | 947 MiB | 102 | 13.8 | 18.1 s |
+| SmolLM2-360M | 4,096 | 3,397 | 1,094 MiB | 85 | 8.8 (3.9 to 8.8) | 41.8 s |
+| Qwen3-0.6B | 2,048 | 1,697 | 1,296 MiB | 86 | 8.2 | 21.7 s |
+| Qwen3-0.6B | 4,096 | 3,377 | 1,705 MiB | 69 | 4.2 | 52.9 s |
+
+Schema-constrained extraction: every model returned 40 of 40 schema-valid and exactly
+correct objects, with no truncation, at both contexts. Median short-request latency was
+about 0.5 s (135M), 1.3 s (360M), and 1.05 s (Qwen3). The corpus is synthetic and
+**saturated**: it does not separate the models and says nothing about task quality.
+
+An earlier run on the same day is discarded: the server's prompt cache was on, so repeated
+long requests did not process the prompt again.
+
+### Reading
+
+- `tiny` candidate: SmolLM2-135M. It was the fastest and smallest by a wide margin.
+- Medium candidate: on this host SmolLM2-360M at F16 used less memory and was faster than
+  Qwen3-0.6B at Q4_K_M. The quantizations differ, and no quality difference was measured,
+  so this does not eliminate Qwen3.
+- A prompt near 4k tokens costs tens of seconds for the two larger models on this CPU.
+  Context budgets need to be well below that for interactive use.
+
+```bash
+python3 -I lab/spikes/model_profile.py --store .neuron/spikes/ollama-store \
+  --server /Applications/Ollama.app/Contents/Resources/llama-server \
+  --out .neuron/spikes/model-profile/report.json \
+  --model smollm2:135m --model smollm2:360m --model qwen3:0.6b
 ```
 
 ## Still required for Spike A

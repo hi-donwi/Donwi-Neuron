@@ -79,8 +79,8 @@ Deliverables:
   gate, one aggregate check.
 - [x] `neuron version` (`--json`).
 - [ ] Spike A, base model shortlist. [Preselection plus one local Ollama smoke](docs/spikes/a-model-preselection.md)
-  recommends two open-weight candidates between roughly 100M and 1B parameters; full
-  `llama-server` measurements remain blocked. Per candidate: licence as written on the
+  recommends two open-weight candidates between roughly 100M and 1B parameters; three
+  models are profiled on one shared x86 host, and the two target hosts are still pending. Per candidate: licence as written on the
   model card, 4-bit GGUF size,
   resident memory at 2k and 4k context, prompt and generation tokens per second with CPU
   threads only, and validity rate under JSON-schema-constrained decoding. Measured on an
