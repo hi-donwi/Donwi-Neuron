@@ -13,9 +13,9 @@ BM25 reached recall@5 `0.600` and MRR `0.492`. The Go `potion-base-8M` static ve
 reached `0.533` and `0.399`. Reciprocal rank fusion (RRF, `k=60`) reached recall@5
 `0.800` and MRR `0.462`.
 
-This preview suggests a possible recall benefit from fusing lexical and vector ranks, with
+At the time of the first preview, this suggested a possible recall benefit from fusing lexical and vector ranks, with
 a lower MRR than BM25 alone. It is not sufficient to establish that hybrid retrieval
-recovers transformer quality: the transformer arm was not run, the sample is small, and
+recovers transformer quality: the sample is small, and
 the synthetic query-to-section labels were authored for this preview and have not had
 human review. These figures are not an N1/N3 gate and should not be compared with the
 router accuracy figures in Spike D.
@@ -25,7 +25,15 @@ router accuracy figures in Spike D.
 | SQLite FTS5 BM25 | 0.600 | 0.492 |
 | Static vector cosine (`potion-base-8M`) | 0.533 | 0.399 |
 | RRF, `k=60` | 0.800 | 0.462 |
-| Transformer | Not run | Not run |
+| Transformer (`all-MiniLM-L6-v2`) | 0.600 | 0.403 |
+| BM25 + transformer, RRF `k=60` | 0.733 | 0.427 |
+
+The transformer rows were added on 2026-12-05 over the same corpus (same SHA-256), queries,
+and metrics. The embedder was the Ollama Library tag `all-minilm:l6-v2` (F16, Apache-2.0
+licence text in its metadata), with vectors re-normalised. Its input was truncated: at least
+one input reached the 256-token limit reported by the server, so long chunks were only partly
+embedded, while BM25 and the static arm saw them whole. On 15 queries one hit is 0.067 of
+recall, so these gaps do not rank the retrievers.
 
 ## Method
 
@@ -48,12 +56,8 @@ router accuracy figures in Spike D.
 
 ## Limits and recommendation
 
-The local project cache contains the MiniLM tokenizer/configuration but not the pinned
-`model.onnx` weights. Therefore the transformer comparison was not run and Spike F is not
-complete; no transformer model or ML runtime was downloaded for this preview.
-
-Keep RRF as a candidate, not a conclusion. Before completing F, approve or provide the
-transformer model locally, review and freeze a larger golden set with all valid supporting
-sections, then rerun BM25, static, RRF, and transformer under identical chunking and
-retrieval cutoffs. Do not tune `k` on the evaluation queries; use a separate validation
-set if tuning becomes necessary.
+Static vectors with BM25 fusion were not behind the transformer arm in this preview. Keep
+RRF as a candidate, not a conclusion. Before completing F, review and freeze a larger golden
+set with all valid supporting sections, chunk to fit the transformer's input limit, then
+rerun all arms under identical chunking and cutoffs. Do not tune `k` on the evaluation
+queries; use a separate validation set if tuning becomes necessary.
