@@ -1,7 +1,8 @@
 # Spike A preselection: CPU model candidates
 
 - **Date:** 2026-11-14
-- **Status:** Preselection and a one-host CPU profile (2026-12-05); Spike A is not complete
+- **Status:** Preselection and a one-host CPU profile (2026-12-05), continued in
+  [the low-end profile](a-low-end-profile.md) (2026-12-25)
 - **Scope:** official model-card and public GGUF metadata review; no weights or runtimes
   downloaded
 
