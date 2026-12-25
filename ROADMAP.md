@@ -5,15 +5,15 @@ ends with explicit exit criteria. Milestones are sequential; work inside a miles
 split into small commits, one concern each, with tests first for logic.
 
 Status: **N0 in progress.** The repository layout, the Makefile gates, CI, and
-`neuron version` are in place. Of the six spikes, D (router quality) is measured
-([result](docs/spikes/d-router-quality.md)) and E (pure-Go inference parity) is measured
-([result](docs/spikes/e-go-inference-parity.md)); F has only a partial exploratory preview
-([result](docs/spikes/f-retrieval-preview.md)); A has a no-download desk preselection
-([preselection and local Ollama smoke](docs/spikes/a-model-preselection.md)); B has a
-no-install training/export preflight ([result](docs/spikes/b-training-preflight.md)); C has
-a source preflight plus an empty-adapter live probe
-([result](docs/spikes/c-adapter-api-preflight.md)). The ADRs are Proposed until N0 measures
-the assumptions they rest on and the owner reviews them.
+`neuron version` are in place. Of the six spikes, C (adapter switching,
+[result](docs/spikes/c-adapter-switching.md)), D (router quality,
+[result](docs/spikes/d-router-quality.md)), and E (pure-Go inference parity,
+[result](docs/spikes/e-go-inference-parity.md)) are measured. A (base models,
+[result](docs/spikes/a-low-end-profile.md)) and B (adapter training,
+[result](docs/spikes/b-adapter-training.md)) are measured on a two-vCPU Linux VM with 1 GiB of
+memory; each still needs an 8 GB Apple Silicon laptop for its other half. F has an exploratory
+preview ([result](docs/spikes/f-retrieval-preview.md)) and waits for a reviewed golden set. The
+ADRs are Proposed until N0 measures the assumptions they rest on and the owner reviews them.
 
 | Milestone | Release | Theme | Status |
 |---|---|---|---|
@@ -54,16 +54,19 @@ produces the measurements the next one needs.
 
 ## Provisional budgets
 
-These are design targets. N0 replaces them with measured numbers per profile.
+These are design targets. N0 replaces them with measured numbers per profile. The last column
+is what it has measured so far on a machine **below** the `tiny` profile: two vCPUs on one core
+and 1 GiB of memory ([Spike A](docs/spikes/a-low-end-profile.md)). Two numbers are for
+SmolLM2-135M and SmolLM2-360M, in that order.
 
-| Stage | Budget on the `tiny` profile, CPU threads only |
-|---|---|
-| Route (three levels) | 10 ms p95 |
-| Retrieve from a pack of 100k chunks | 50 ms p95 |
-| First generated token, warm base and cached static prefix | 1 s |
-| Complete answer of about 100 tokens | 5 s |
-| Resident memory: runtime, one base, loaded adapters, one knowledge pack | 1.5 GB |
-| Disk for one pack without the base model | 200 MB |
+| Stage | Budget on the `tiny` profile, CPU threads only | Measured on two vCPUs and 1 GiB |
+|---|---|---|
+| Route (three levels) | 10 ms p95 | 0.05 ms p95 for one level |
+| Retrieve from a pack of 100k chunks | 50 ms p95 | - |
+| First generated token, warm base and cached static prefix | 1 s | 0.95 s and 2.4 s for 264 fresh tokens; 3.9 s and 9.6 s for 966 |
+| Complete answer of about 100 tokens | 5 s | 2.3 s and 5.3 s for 264 fresh tokens; 5.8 s and 13.9 s for 966 |
+| Resident memory: runtime, one base, loaded adapters, one knowledge pack | 1.5 GB | 235 MiB and 503 MiB for the engine and one base at a 2k context |
+| Disk for one pack without the base model | 200 MB | - |
 
 ## N0: Foundation and measurement
 
@@ -78,29 +81,25 @@ Deliverables:
   five platforms, Python lint and tests under uv, the DONWI Secure secret and dependency
   gate, one aggregate check.
 - [x] `neuron version` (`--json`).
-- [ ] Spike A, base model shortlist. [Preselection plus one local Ollama smoke](docs/spikes/a-model-preselection.md)
-  recommends two open-weight candidates between roughly 100M and 1B parameters; three
-  models are profiled on one shared x86 host, and the two target hosts are still pending. Per candidate: licence as written on the
-  model card, 4-bit GGUF size,
-  resident memory at 2k and 4k context, prompt and generation tokens per second with CPU
-  threads only, and validity rate under JSON-schema-constrained decoding. Measured on an
-  8 GB laptop and on a two-vCPU x86 Linux VM.
-- [ ] Spike B, adapter training on 8 GB. [No-install preflight](docs/spikes/b-training-preflight.md)
-  maps the PEFT and MLX conversion paths; measurements remain blocked. Train a low-rank
-  adapter on a base near 150M and one
+- [ ] Spike A, base model shortlist. Per candidate: licence as written on the model card,
+  4-bit GGUF size, resident memory at 2k and 4k context, prompt and generation tokens per
+  second with CPU threads only, and validity rate under JSON-schema-constrained decoding.
+  Measured on an 8 GB laptop and on a two-vCPU x86 Linux VM. The VM half is
+  [done](docs/spikes/a-low-end-profile.md) for three models after a
+  [preselection](docs/spikes/a-model-preselection.md); the laptop half is open.
+- [ ] Spike B, adapter training on 8 GB. Train a low-rank adapter on a base near 150M and one
   near 0.5B parameters through two paths (PyTorch with PEFT on CPU, and MLX on Apple
   Silicon). Record peak memory, wall time per thousand examples, and whether the result
-  becomes a GGUF adapter the engine loads. Known risk to check: MLX QLoRA can train from a
-  quantized base, but its documented `fuse --export-gguf` path emits a fused full model for
-  limited architectures, not a standalone GGUF adapter; the PEFT-to-GGUF adapter path is
-  better documented.
-- [ ] Spike C, adapter switching in the engine. Against a pinned `llama-server`: preload
+  becomes a GGUF adapter the engine loads. The PEFT path is
+  [measured](docs/spikes/b-adapter-training.md) after a
+  [preflight](docs/spikes/b-training-preflight.md) of both; the MLX path is open. Known risk
+  to check there: MLX QLoRA can train from a quantized base, but its documented
+  `fuse --export-gguf` path emits a fused full model for limited architectures, not a
+  standalone GGUF adapter.
+- [x] Spike C, adapter switching in the engine. Against a pinned `llama-server`: preload
   several adapters, select one per request, and measure switch latency, the effect on the
   prompt cache, and behaviour when concurrent requests name different adapters.
-  [Source preflight](docs/spikes/c-adapter-api-preflight.md) found request-level LoRA
-  settings in the shared completion schema, per-slot adapter state, and cache clearing on
-  normal adapter changes; OpenAI chat pass-through, measured switch cost, and concurrency
-  correctness still need a pinned-engine test.
+  Result: [docs/spikes/c-adapter-switching.md](docs/spikes/c-adapter-switching.md).
 - [x] Spike D, router quality. Static embeddings with a linear head, against a keyword
   baseline and a small transformer encoder, on the public DONWI Skills scenario set:
   accuracy, abstention calibration on out-of-domain inputs, p95 latency, artifact size.
@@ -213,8 +212,9 @@ Deliverables:
 
 - Engine supervisor for a pinned `llama-server`: detect, start, health, stop. Weights are
   never loaded in-process.
-- One resident base model per profile. Adapters preloaded and selected per request, in
-  the way Spike C found reliable. A fused model is a declared exception in the manifest.
+- One resident base model per profile. Adapters preloaded and selected per request, in the
+  way [Spike C](docs/spikes/c-adapter-switching.md) found reliable. A fused model is a
+  declared exception in the manifest.
 - Composer: a static, cacheable prefix per neuron; retrieved context inside a token
   budget; a hard cap on output tokens.
 - Constrained decoding: the JSON Schema or grammar named by the neuron manifest.

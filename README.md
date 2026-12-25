@@ -9,8 +9,8 @@ DONWI Neuron builds, packages, routes, and serves the small models themselves.
 
 > **Status: milestone N0 in progress.** The repository builds and gates itself, and
 > `neuron version` is the only command that exists; the others shown below are planned.
-> Every number in these documents is a budget to confirm by measurement in milestone N0,
-> not a result, except in the spike write-ups under [docs/spikes](docs/spikes/README.md).
+> A number in these documents is a budget to confirm by measurement in milestone N0, not a
+> result, unless it links to a spike write-up under [docs/spikes](docs/spikes/README.md).
 
 ## Why
 
@@ -36,9 +36,9 @@ it:
 2. **Knowledge lives in retrieval, behaviour lives in weights.** New facts mean
    rebuilding an index, never retraining
    ([ADR-0002](docs/adr/0002-knowledge-in-retrieval-behaviour-in-weights.md)).
-3. **One shared base model, many small adapters.** Specialists are adapters of a few tens
-   of megabytes over one resident base, so ten sub-domains do not cost ten models of
-   memory ([ADR-0003](docs/adr/0003-one-shared-base-with-adapters.md)).
+3. **One shared base model, many small adapters.** Specialists are adapters of a few
+   megabytes over one resident base, so ten sub-domains do not cost ten models of memory
+   ([ADR-0003](docs/adr/0003-one-shared-base-with-adapters.md)).
 4. **Constrain, then verify.** Output is decoded under a schema or grammar and checked by
    deterministic verifiers before it is returned.
 5. **Abstain or escalate in the open.** Low router confidence or a failed check produces
@@ -108,7 +108,7 @@ until a human promotes them.
 ## Target machines
 
 The smallest profile is the bar. Larger machines get a larger base model, not a different
-code path. All figures are provisional until N0 measures them
+code path. The profiles are provisional until N0 ends
 ([ADR-0008](docs/adr/0008-resource-budgets-are-part-of-the-contract.md)).
 
 | Profile | Machine | What runs |
@@ -117,9 +117,18 @@ code path. All figures are provisional until N0 measures them
 | `tiny` | 4 cores, 4 to 8 GB RAM, no GPU | One resident base up to about 0.6B parameters at 4-bit, plus adapters |
 | `small` | 8 or more cores, 16 GB RAM or more | A base up to about 1.5B parameters, or two bases |
 
+Measured so far on less than `nano`, two vCPUs of one core with 1 GiB of memory:
+
+| | 135M base | 360M base |
+|---|---:|---:|
+| Engine and base in memory, 4-bit, 2k context ([Spike A](docs/spikes/a-low-end-profile.md)) | 235 MiB | 503 MiB |
+| 100-token answer after 264 fresh prompt tokens ([Spike A](docs/spikes/a-low-end-profile.md)) | 2.3 s | 5.3 s |
+| Each loaded adapter ([Spike C](docs/spikes/c-adapter-switching.md)) | 5 to 6 MiB | 10 MiB |
+| Training an adapter on 1,000 short examples ([Spike B](docs/spikes/b-adapter-training.md)) | 20 min | 63 min |
+
 Training targets the `tiny` profile: router and extraction neurons train on a CPU in
-minutes; adapters for a base of a few hundred million parameters are expected to train on
-an 8 GB machine. Anything larger is trained elsewhere and imported as an artifact.
+minutes, and adapters for a base of a few hundred million parameters train on an 8 GB machine
+or less. Anything larger is trained elsewhere and imported as an artifact.
 
 ## How it fits the suite
 
