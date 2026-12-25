@@ -70,7 +70,8 @@ throughput of a single adapter by 22 percent, and that of the mix by 7 percent.
 
 Each loaded adapter adds 5 to 6 MiB, applied or not: the idle server takes 214 MiB with none,
 224 MiB with two, and 261 MiB with eight. Loading eight takes at most 0.1 s more than loading
-none.
+none. Over the 360M base an adapter is 8.7 MB and adds 10 MiB: 474 MiB with none, 494 MiB with
+two, and 552 MiB with eight.
 
 ### The prompt cache in RAM needs a limit
 
