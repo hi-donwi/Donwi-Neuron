@@ -218,14 +218,14 @@ def widen_on_use(model):
 
 
 def return_freed_memory():
-    """Make glibc give freed buffers back at once; kept for reuse, they add up to 200 MiB."""
+    """Make glibc give freed buffers back at once. It saves memory and costs speed."""
     libc = ctypes.CDLL(None)
     if hasattr(libc, "mallopt"):
         for option, value in ((-3, 1 << 18), (-1, 1 << 18), (-8, 1)):  # mmap, trim, arenas
             libc.mallopt(option, value)
 
 
-def load_base(checkpoint, mapped):
+def load_base(a):
     """The frozen base, computing in fp32.
 
     Mapped, its pages belong to a file, so the kernel can drop them under pressure instead of
@@ -234,13 +234,14 @@ def load_base(checkpoint, mapped):
     import torch
     from transformers import AutoConfig, AutoModelForCausalLM
 
-    if not mapped:
-        return AutoModelForCausalLM.from_pretrained(checkpoint, dtype=torch.float32)
-    return_freed_memory()
-    config = AutoConfig.from_pretrained(checkpoint)
+    if not a.mapped:
+        return AutoModelForCausalLM.from_pretrained(a.base, dtype=torch.float32)
+    if not a.keep_buffers:
+        return_freed_memory()
+    config = AutoConfig.from_pretrained(a.base)
     with torch.device("meta"):
         model = AutoModelForCausalLM.from_config(config, dtype=torch.float32)
-    model.load_state_dict(mapped_weights(checkpoint), strict=False, assign=True)
+    model.load_state_dict(mapped_weights(a.base), strict=False, assign=True)
     model.tie_weights()
     # Not part of a checkpoint, so it is still on the meta device.
     model.model.rotary_emb = type(model.model.rotary_emb)(config=config)
@@ -326,6 +327,7 @@ def report(a, model, sampler, batches, losses, seconds, extra):
         "base": a.base.name,
         "base_sha256": sha256(a.base / "model.safetensors"),
         "mapped_base": a.mapped,
+        "keep_buffers": a.keep_buffers,
         "checkpointing": a.checkpointing,
         "threads": a.threads,
         "rank": a.rank,
@@ -352,7 +354,7 @@ def start(a):
     torch.set_num_threads(a.threads)
     sampler = MemorySampler(os.getpid())
     sampler.start()
-    return with_adapter(load_base(a.base, a.mapped), a), sampler
+    return with_adapter(load_base(a), a), sampler
 
 
 def cost(a):
@@ -403,7 +405,7 @@ def generate(a):
 
     torch.set_num_threads(a.threads)
     tokenizer = AutoTokenizer.from_pretrained(a.base)
-    model = PeftModel.from_pretrained(load_base(a.base, a.mapped), a.adapter).eval()
+    model = PeftModel.from_pretrained(load_base(a), a.adapter).eval()
     answers = []
     with torch.inference_mode():
         for x in read_jsonl(a.data / "test.jsonl")[:: a.every]:
@@ -439,6 +441,11 @@ def main():
     model.add_argument("--base", type=Path, required=True, help="Hugging Face checkpoint directory")
     model.add_argument("--threads", type=int, default=2)
     model.add_argument("--mapped", action="store_true", help="map the frozen base from disk")
+    model.add_argument(
+        "--keep-buffers",
+        action="store_true",
+        help="with --mapped: let glibc keep freed buffers, which is faster but takes more memory",
+    )
 
     fitting = argparse.ArgumentParser(add_help=False, parents=[model])
     fitting.add_argument("--rank", type=int, default=8)
