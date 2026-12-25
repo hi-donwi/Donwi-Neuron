@@ -33,6 +33,8 @@ known vulnerabilities; the version pinned here has none on record and converts t
         --task record --out <adapter dir>
     uv run --script --locked adapter_training.py generate --base <checkpoint> --data <dir> \\
         --adapter <adapter dir> --task record --out <answers.json>
+    uv run --script --locked adapter_training.py score --base <checkpoint> --data <dir> \\
+        --adapter <adapter dir> --task record
 
 `data` writes a synthetic, public-safe dataset with two tasks over the same sentences. The
 prompt never names the task, so only the adapter can decide which answer comes out. That is
@@ -397,15 +399,21 @@ def train(a):
     (a.out / "report.json").write_text(json.dumps({**r, "losses": losses}, indent=1) + "\n")
 
 
-def generate(a):
-    """Greedy answers from the PEFT model, the reference the engine is compared with."""
+def load_trained(a):
     import torch
     from peft import PeftModel
     from transformers import AutoTokenizer
 
     torch.set_num_threads(a.threads)
-    tokenizer = AutoTokenizer.from_pretrained(a.base)
     model = PeftModel.from_pretrained(load_base(a), a.adapter).eval()
+    return AutoTokenizer.from_pretrained(a.base), model
+
+
+def generate(a):
+    """Greedy answers from the PEFT model, the reference the engine is compared with."""
+    import torch
+
+    tokenizer, model = load_trained(a)
     answers = []
     with torch.inference_mode():
         for x in read_jsonl(a.data / "test.jsonl")[:: a.every]:
@@ -424,6 +432,38 @@ def generate(a):
             )
     a.out.write_text(json.dumps(answers, indent=1) + "\n")
     print(f"{sum(x['got'] == x['want'] for x in answers)} of {len(answers)} exact")
+
+
+def score(a):
+    """Exact answers on the unquantized base, and how much of the loss is the end token.
+
+    An answer counts as exact when the wanted token is the most likely one at every position,
+    because greedy decoding then writes it. That takes one forward pass per test sentence.
+    """
+    import torch
+
+    tokenizer, model = load_trained(a)
+    result = {}
+    with torch.inference_mode():
+        for x in read_jsonl(a.data / "test.jsonl"):
+            prompt = tokenizer.encode(chat_prompt(x["text"]))
+            want = torch.tensor(tokenizer.encode(x[a.task] + "<|im_end|>"))
+            ids = torch.cat([torch.tensor(prompt), want])[None]
+            logits = model(input_ids=ids).logits[0, len(prompt) - 1 : -1]
+            loss = torch.nn.functional.cross_entropy(logits, want, reduction="none")
+            r = result.setdefault(
+                x["split"], {"n": 0, "exact": 0, "end_token_loss": 0.0, "other_tokens_loss": 0.0}
+            )
+            r["n"] += 1
+            r["exact"] += int((logits.argmax(-1) == want).all())
+            r["end_token_loss"] += loss[-1].item()
+            r["other_tokens_loss"] += loss[:-1].sum().item()
+    for r in result.values():  # the losses as means per answer
+        for key in ("end_token_loss", "other_tokens_loss"):
+            r[key] = round(r[key] / r["n"], 4)
+    adapter = sha256(a.adapter / "adapter_model.safetensors")
+    head = {"base": a.base.name, "adapter_sha256": adapter, "task": a.task}
+    print(json.dumps({**head, **result}, indent=1))
 
 
 def main():
@@ -468,10 +508,15 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(run=train)
 
-    p = sub.add_parser("generate", parents=[model])
-    p.add_argument("--data", type=Path, required=True)
-    p.add_argument("--adapter", type=Path, required=True)
-    p.add_argument("--task", choices=["record", "line"], required=True)
+    trained = argparse.ArgumentParser(add_help=False, parents=[model])
+    trained.add_argument("--data", type=Path, required=True)
+    trained.add_argument("--adapter", type=Path, required=True)
+    trained.add_argument("--task", choices=["record", "line"], required=True)
+
+    p = sub.add_parser("score", parents=[trained])
+    p.set_defaults(run=score)
+
+    p = sub.add_parser("generate", parents=[trained])
     p.add_argument("--every", type=int, default=3, help="use every n-th test example")
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(run=generate)
