@@ -45,3 +45,19 @@ runs Spike D, router quality. `<path>` is a clone of
 the commit it pins. `--download` fetches about 265 MB of models and data on the first run,
 each file at a pinned revision and checked against a pinned SHA-256; without it the script
 stops and lists what is missing.
+
+Spikes A and C measure an external `llama-server`. Their scripts use only the standard
+library:
+
+```bash
+python3 -I lab/spikes/model_profile.py --help
+python3 -I lab/spikes/adapter_serving.py --help
+```
+
+Spike B trains adapters. PyTorch, transformers, and PEFT take about 1 GB, so
+`spikes/adapter_training.py` carries its own locked environment instead of adding them to
+this one:
+
+```bash
+cd lab && uv run --locked --script spikes/adapter_training.py --help
+```
