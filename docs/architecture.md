@@ -159,8 +159,11 @@ collection is another, for machines where DONWI Brain already indexes the same d
 
 **One base, many adapters** ([ADR-0003](adr/0003-one-shared-base-with-adapters.md)). A
 profile keeps one base model resident. Each generative neuron is a low-rank adapter of a
-few tens of megabytes. Switching sub-domain selects another adapter; it does not load
-another model.
+few megabytes: at rank 8, 4.9 MB over a 135M base and 8.7 MB over a 360M base in
+[Spike B](spikes/b-adapter-training.md). Switching sub-domain selects another adapter; it does
+not load another model. Every request carries the full adapter list, because the pinned engine
+answers a request without one with every loaded adapter at once
+([Spike C](spikes/c-adapter-switching.md)).
 
 **Small context by design.** A neuron declares its context budget, normally 2k tokens or
 less: a short static prefix, a few retrieved passages, the request. Prompt evaluation
@@ -226,7 +229,7 @@ Without this, a teacher that wrote both sets would grade its own homework.
 |---|---|---|
 | `route`, `extract` | Head over static embeddings, or a small encoder | Seconds to minutes on CPU |
 | `retrieve` | No training: build the index; optionally distil a domain static embedding | Minutes on CPU |
-| `generate` | Low-rank adapter on the shared base, with retrieval-augmented examples | Tens of minutes to a few hours for a base of a few hundred million parameters |
+| `generate` | Low-rank adapter on the shared base, with retrieval-augmented examples | Measured on two vCPUs and 1 GiB: 1,000 examples of 57 tokens take 20 minutes for a 135M base and 63 minutes for a 360M base; at 1,024 tokens each, about 5 hours for the 135M base ([Spike B](spikes/b-adapter-training.md)) |
 | `verify` | Head over static embeddings on labelled supported or unsupported pairs | Minutes on CPU |
 
 **Retrieval-augmented training.** A generative neuron is trained the way it will be used:
@@ -276,8 +279,9 @@ Budgets are part of every manifest and every job
 
 Memory on the `tiny` profile, as a design budget: runtime and router under 100 MB, one
 knowledge pack memory-mapped, one base at four bits with a 2k context, and loaded
-adapters at tens of megabytes each. For scale, DONWI Brain measured a 0.6B model at four
-bits at about 800 MB resident with a 4k context
+adapters at a few megabytes each. For scale, [Spike A](spikes/a-low-end-profile.md) measured
+235 MiB for a 135M base and 503 MiB for a 360M base at a 2k context, and DONWI Brain measured a
+0.6B model at four bits at about 800 MB resident with a 4k context
 ([DONWI Brain ADR-0002](https://github.com/hi-donwi/Donwi-Brain/blob/main/docs/adr/0002-orchestrate-existing-inference-backends.md)).
 
 ## 12. Draft formats
@@ -369,9 +373,9 @@ device with nothing else installed, `neuron serve` alone is enough.
 
 | Question | Spike |
 |---|---|
-| Which base models, measured on CPU threads, fit each profile, and under which licences? | A |
-| Which training path yields a GGUF adapter from an 8 GB machine? | B |
-| Is per-request adapter selection reliable and fast enough in the pinned engine? | C |
+| Which base models, measured on CPU threads, fit each profile, and under which licences? | A ([measured on a two-vCPU VM](spikes/a-low-end-profile.md); 8 GB laptop open) |
+| Which training path yields a GGUF adapter from an 8 GB machine? | B ([PEFT path measured](spikes/b-adapter-training.md); MLX path open) |
+| Is per-request adapter selection reliable and fast enough in the pinned engine? | C ([measured](spikes/c-adapter-switching.md)) |
 | Are static embeddings accurate enough to route, and where do they need help? | D ([measured](spikes/d-router-quality.md)) |
-| Does pure-Go router inference match the Python reference? | E |
+| Does pure-Go router inference match the Python reference? | E ([measured](spikes/e-go-inference-parity.md)) |
 | How much retrieval quality do static vectors give up, and does the hybrid recover it? | F |
