@@ -1,7 +1,8 @@
 # Spike C preflight: adapter selection and cache behavior
 
 - **Date:** 2026-11-14
-- **Status:** Source preflight plus unloaded-adapter live probe; Spike C is not complete
+- **Status:** Source preflight plus unloaded-adapter live probe, continued in
+  [the switching measurements](c-adapter-switching.md) (2026-12-25)
 - **Informs:** [ADR-0003](../adr/0003-one-shared-base-with-adapters.md), still Proposed
 - **Source snapshot:** `ggml-org/llama.cpp` revision
   `32bdc3a89e6528d3e419024c833c5dabf32c7541`
