@@ -1,7 +1,8 @@
 # Spike B preflight: LoRA training and GGUF export paths
 
 - **Date:** 2026-11-14
-- **Status:** No-install documentation preflight; Spike B is not complete
+- **Status:** No-install documentation preflight, continued in
+  [the training measurements](b-adapter-training.md) (2026-12-25)
 - **Informs:** [ADR-0003](../adr/0003-one-shared-base-with-adapters.md) and
   [ADR-0008](../adr/0008-resource-budgets-are-part-of-the-contract.md), both Proposed
 
